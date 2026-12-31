@@ -1,6 +1,8 @@
+import { readChecks } from "./checks"
 import type { GitHub, Writer } from "./github"
 import { type Item, readItem } from "./item"
 import {
+	answerToEdit,
 	approval,
 	publishedText,
 	refusalText,
@@ -14,10 +16,8 @@ import {
 } from "./messages"
 import { decide } from "./publication"
 import { InvalidData, Reader } from "./reader"
+import type { Checked } from "./request"
 import type { Store } from "./store"
-
-/** What the job without permissions hands to the one that writes. */
-export type Checked = { item: Item } | { refusal: string }
 
 export interface Event {
 	issue: number
@@ -28,9 +28,15 @@ export interface Event {
 
 export function readChecked(value: unknown): Checked {
 	const checked = Reader.of(value, "result", ["item", "refusal"])
-	return checked.has("item")
-		? { item: readItem((value as { item: unknown }).item) }
-		: { refusal: checked.text("refusal", /^.{1,1000}$/u, "one line of text") }
+	const { item, refusal } = value as { item?: unknown; refusal?: unknown }
+	if (checked.has("item")) return { item: readItem(item) }
+	const fields = Reader.of(refusal, "result.refusal", ["check", "reason"])
+	return {
+		refusal: {
+			check: fields.oneOf("check", readChecks),
+			reason: fields.text("reason", /^.{1,1000}$/u, "one line of text"),
+		},
+	}
 }
 
 async function isBlocked(store: Store, item: Item): Promise<boolean> {
@@ -43,18 +49,24 @@ async function isBlocked(store: Store, item: Item): Promise<boolean> {
 /** Decides with the list as it is now, and writes the item when nothing speaks against it. */
 async function publish(store: Store, item: Item, isApproved: boolean) {
 	if (await isBlocked(store, item)) {
-		return { outcome: "refuse", reason: "A maintainer blocked it." } as const
+		return { outcome: "refuse", check: "block", reason: "A maintainer blocked it." } as const
 	}
 	const decision = decide(await store.item(item.id), item)
 	if (decision.outcome === "refuse" || (decision.outcome === "review" && !isApproved)) {
 		return decision
 	}
 	await store.writeItem(item)
-	return { outcome: "publish" } as const
+	return { outcome: "publish", wasReviewed: decision.outcome === "review" } as const
 }
 
 async function hasSameRepository(github: GitHub, item: Item): Promise<boolean> {
 	return (await github.repository(item.repository))?.id === item.repositoryId
+}
+
+async function answer(github: GitHub & Writer, issue: number, text: string): Promise<void> {
+	const earlier = answerToEdit(await github.comments(issue), text)
+	if (earlier) await github.editComment(earlier.id, text)
+	else await github.comment(issue, text)
 }
 
 export async function applyRequest(
@@ -63,7 +75,10 @@ export async function applyRequest(
 	event: Event,
 	checked: Checked,
 ): Promise<void> {
-	if ("refusal" in checked) return github.comment(event.issue, refusalText(checked.refusal))
+	if ("refusal" in checked) {
+		const { check, reason } = checked.refusal
+		return answer(github, event.issue, refusalText(check, reason))
+	}
 	const { item } = checked
 	if (!(await hasSameRepository(github, item))) throw new InvalidData("the repository changed")
 	const isApproved =
@@ -74,12 +89,12 @@ export async function applyRequest(
 	const decision = await store.save(message, () => publish(store, item, isApproved))
 	switch (decision.outcome) {
 		case "publish":
-			await github.comment(event.issue, publishedText(item))
+			await answer(github, event.issue, publishedText(item, decision.wasReviewed))
 			return github.close(event.issue)
 		case "review":
-			return github.comment(event.issue, reviewText(item, decision.reasons))
+			return answer(github, event.issue, reviewText(item, decision.reasons))
 		case "refuse":
-			return github.comment(event.issue, refusalText(decision.reason))
+			return answer(github, event.issue, refusalText(decision.check, decision.reason))
 	}
 }
 

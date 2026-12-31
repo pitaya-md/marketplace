@@ -26,6 +26,7 @@ export interface Issue {
 }
 
 export interface Comment {
+	id: number
 	author: string
 	body: string
 }
@@ -48,6 +49,7 @@ export interface GitHub {
 /** What only a job with permission to write does. */
 export interface Writer {
 	comment(issue: number, body: string): Promise<void>
+	editComment(id: number, body: string): Promise<void>
 	close(issue: number): Promise<void>
 	open(title: string, body: string): Promise<number>
 }
@@ -145,7 +147,11 @@ export class GitHubApi implements GitHub, Writer {
 
 	async comments(issue: number): Promise<Comment[]> {
 		const found = await this.all(`repos/${this.home}/issues/${issue}/comments?`)
-		return found.map((comment) => ({ author: comment.user?.login ?? "", body: comment.body ?? "" }))
+		return found.map((comment) => ({
+			id: comment.id,
+			author: comment.user?.login ?? "",
+			body: comment.body ?? "",
+		}))
 	}
 
 	async ownIssues(robot: string): Promise<string[]> {
@@ -162,6 +168,10 @@ export class GitHubApi implements GitHub, Writer {
 
 	async comment(issue: number, body: string): Promise<void> {
 		await this.call(`repos/${this.home}/issues/${issue}/comments`, "POST", { body })
+	}
+
+	async editComment(id: number, body: string): Promise<void> {
+		await this.call(`repos/${this.home}/issues/comments/${id}`, "PATCH", { body })
 	}
 
 	async close(issue: number): Promise<void> {

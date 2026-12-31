@@ -1,7 +1,6 @@
-import { Refusal } from "./candidate"
 import { GitHubApi } from "./github"
-import { applyFound, applyRequest, type Checked, readChecked, readFound } from "./publish"
-import { readRequest } from "./request"
+import { applyFound, applyRequest, readChecked, readFound } from "./publish"
+import { checkRequest } from "./request"
 import { Store } from "./store"
 import { sweep } from "./sweep"
 
@@ -21,17 +20,12 @@ const issueNumber = () => {
 	return number
 }
 
-async function checkRequest(): Promise<Checked> {
-	try {
-		return { item: await readRequest(github, issueNumber(), (id) => store.item(id)) }
-	} catch (error) {
-		if (error instanceof Refusal) return { refusal: error.message }
-		throw error
-	}
-}
-
 const steps: Record<string, () => Promise<unknown>> = {
-	"check-request": async () => Bun.write(resultFile, JSON.stringify(await checkRequest())),
+	"check-request": async () =>
+		Bun.write(
+			resultFile,
+			JSON.stringify(await checkRequest(github, issueNumber(), (id) => store.item(id))),
+		),
 	"apply-request": async () => {
 		const event = {
 			issue: issueNumber(),
