@@ -46,6 +46,7 @@ repository, and is never given to another one.
 | `kind` | `plugin`, `theme`, or `template` |
 | `id`, `name`, `author`, `description` | What the author wrote |
 | `repository` | `owner/name` on GitHub |
+| `ownerId` | The number that GitHub gives to the account of the owner. It stays when the account changes its name |
 | `version`, `tag` | The approved version and the tag of its release |
 | `requires` | The oldest version of Pitaya that can run it |
 | `permissions` | What a plugin asks for |

@@ -4,6 +4,7 @@ export interface Repository {
 	id: number
 	fullName: string
 	owner: string
+	ownerId: number
 }
 
 export interface ReleaseAsset {
@@ -104,7 +105,12 @@ export class GitHubApi implements GitHub, Writer {
 		const found = await this.call(`repos/${name}`)
 		return (
 			found &&
-			!found.private && { id: found.id, fullName: found.full_name, owner: found.owner.login }
+			!found.private && {
+				id: found.id,
+				fullName: found.full_name,
+				owner: found.owner.login,
+				ownerId: found.owner.id,
+			}
 		)
 	}
 

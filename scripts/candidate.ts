@@ -151,6 +151,7 @@ export async function readCandidate(
 			description: manifest.description,
 			repository: repository.fullName,
 			repositoryId: repository.id,
+			ownerId: repository.ownerId,
 			request: published?.request ?? request,
 			version: manifest.version,
 			tag: release.tag,

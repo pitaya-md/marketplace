@@ -17,6 +17,8 @@ export interface Item {
 	description: string
 	repository: string
 	repositoryId: number
+	/** Items published before this field get it at the next hourly look. */
+	ownerId?: number
 	request: number
 	version: string
 	tag: string
@@ -36,6 +38,7 @@ const fields = [
 	"description",
 	"repository",
 	"repositoryId",
+	"ownerId",
 	"request",
 	"version",
 	"tag",
@@ -84,6 +87,7 @@ export function readItem(value: unknown): Item {
 		description: item.text("description", longLine, "one line of up to 300 characters"),
 		repository: item.text("repository", repositoryPattern, "owner/name"),
 		repositoryId: item.count("repositoryId"),
+		...(item.has("ownerId") && { ownerId: item.count("ownerId") }),
 		request: item.count("request"),
 		version: item.text("version", versionPattern, "MAJOR.MINOR.PATCH"),
 		tag: item.text("tag", tagPattern, "the version, with or without a v"),
