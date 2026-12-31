@@ -24,16 +24,15 @@ export function wasReviewed(comments: readonly Comment[], item: Item): boolean {
 }
 
 /**
- * The answer that a new one takes the place of. Once a maintainer may have read a review, other files
- * get a comment of their own, so that nobody approves them without seeing that they changed.
+ * The answer that a new one takes the place of. A review of other files gets a comment of its own:
+ * GitHub tells nobody about an edit, and nobody may approve files without seeing that they changed.
  */
 export function answerToEdit(comments: readonly Comment[], next: string): Comment | undefined {
 	const markOf = (body: string) => /<!-- review:[0-9a-f]+ -->/.exec(body)?.[0]
-	const own = comments.filter(({ author }) => author === robot)
-	const last = own.findLast(({ body }) => body.includes(reportMarker))
-	const reviewed = own.map(({ body }) => markOf(body)).findLast((mark) => mark)
-	const isSameReview = !reviewed || reviewed === markOf(next)
-	return isSameReview || (last && !markOf(last.body) && !markOf(next)) ? last : undefined
+	const last = comments.findLast(
+		({ author, body }) => author === robot && body.includes(reportMarker),
+	)
+	return last && markOf(last.body) === markOf(next) ? last : undefined
 }
 
 export const wasRefused = (comments: readonly Comment[], tag: string) =>

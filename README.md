@@ -29,9 +29,9 @@ A new plugin, theme, or template waits for the label `approved` from somebody wh
 repository, and so does an update that asks for more permissions. The label counts only for the files that
 the robot listed in its last review. Other updates go in by themselves.
 
-The robot answers each request with one comment that shows every check, where it stopped, and what happens
-next. A new try changes that comment. When files changed after a review, it writes a new one instead, so
-that a maintainer sees it.
+The robot answers each request with a comment that shows every check, where it stopped, and what happens
+next. A new try with the same result changes that comment. A request that starts to wait for a maintainer
+gets a new one, because GitHub tells nobody about an edit.
 
 An id belongs to the repository that first published it, by the number that GitHub gives to the
 repository, and is never given to another one.

@@ -179,19 +179,23 @@ test("only the owner or the publisher of the manifest may ask", async () => {
 	expect((await published())?.kind).toBe("theme")
 })
 
-test("a request has one answer that shows where the check stopped", async () => {
+test("a request shows where the check stopped, and a new comment tells that it waits", async () => {
 	const issue = github.ask("lia")
 	await run(issue)
 	expect(github.last(issue)).toContain("✅ The request names a public repository")
 	expect(github.last(issue)).toContain("❌ The repository has a release")
 	expect(github.last(issue)).toContain("⬜ Every file is in the release")
+	await run(issue)
+	expect(github.said.get(issue)?.length).toBe(1)
 	github.release("1.0.0", { "pitaya.json": manifest("1.0.0"), "index.js": "one" })
 	await run(issue)
 	expect(github.last(issue)).toContain("⏳ A maintainer approves it")
 	expect(github.last(issue)).not.toContain("❌")
+	await run(issue)
+	expect(github.said.get(issue)?.length).toBe(2)
 	await run(issue, "approved", "lucas")
 	expect(github.last(issue)).toContain("✅ A maintainer approved it")
-	expect(github.said.get(issue)?.length).toBe(1)
+	expect(github.said.get(issue)?.length).toBe(2)
 })
 
 test("an id is never given to another repository", async () => {
