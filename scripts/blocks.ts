@@ -39,3 +39,13 @@ export function readBlocks(value: unknown): Blocks {
 	if (file.count("format") !== 1) throw new InvalidData("blocks.format must be 1")
 	return { format: 1, blocks: file.list("blocks", readBlock) }
 }
+
+/** Blocking only adds: what was blocked stays blocked until someone unblocks it. */
+export function addBlock(blocks: readonly Block[], added: Block): Block[] {
+	const others = blocks.filter((block) => block.id !== added.id)
+	const earlier = blocks.find((block) => block.id === added.id)
+	if (!earlier || !added.versions) return [...others, added]
+	if (!earlier.versions) return [...blocks]
+	const versions = [...new Set([...earlier.versions, ...added.versions])]
+	return [...others, { ...added, versions }]
+}

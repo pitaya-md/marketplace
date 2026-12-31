@@ -19,6 +19,7 @@ const mostOfManifest = megabyte
 const mostOfFile = 5 * megabyte
 const mostOfAll = 25 * megabyte
 const mostFiles = 100
+const mostNames = 5
 const themeFilePattern = /\.(?:css|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif)$/i
 
 type Manifest = Record<string, unknown>
@@ -71,7 +72,9 @@ function readPermissions(kind: Kind, manifest: Manifest): string[] {
 	if (!Array.isArray(manifest.permissions)) throw new Refusal("`permissions` must be a list.")
 	const unknown = manifest.permissions.filter((name) => !permissions.includes(name))
 	if (unknown.length > 0) {
-		throw new Refusal(`\`permissions\` has names that Pitaya does not know: ${quoteAll(unknown)}.`)
+		throw new Refusal(
+			`\`permissions\` has names that Pitaya does not know: ${quoteAll(unknown.slice(0, mostNames))}${unknown.length > mostNames ? " and more" : ""}.`,
+		)
 	}
 	return permissions.filter((name) => (manifest.permissions as unknown[]).includes(name))
 }

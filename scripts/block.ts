@@ -1,4 +1,4 @@
-import type { Block } from "./blocks"
+import { addBlock, type Block } from "./blocks"
 import { Store } from "./store"
 
 const { CATALOG, ACTION, ID, VERSIONS, REASON } = process.env
@@ -11,13 +11,15 @@ const versions = (VERSIONS ?? "").split(/[\s,]+/).filter(Boolean)
 await store.save(`${ACTION === "block" ? "Block" : "Unblock"} ${ID}`, async () => {
 	if (!(await store.item(ID))) throw new Error(`there is no item ${ID}`)
 	const { format, blocks } = await store.blocks()
-	const others = blocks.filter((block) => block.id !== ID)
 	const block: Block = {
 		id: ID,
 		...(versions.length > 0 && { versions }),
 		reason: REASON ?? "",
 		at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
 	}
-	await store.writeBlocks({ format, blocks: ACTION === "block" ? [...others, block] : others })
+	await store.writeBlocks({
+		format,
+		blocks: ACTION === "block" ? addBlock(blocks, block) : blocks.filter(({ id }) => id !== ID),
+	})
 })
 console.log(`${ACTION}ed ${ID}`)

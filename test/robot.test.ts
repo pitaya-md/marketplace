@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { $ } from "bun"
+import { addBlock, type Block } from "../scripts/blocks"
 import { Refusal } from "../scripts/candidate"
 import type { Comment, GitHub, Issue, Release, Repository, Writer } from "../scripts/github"
 import type { Item } from "../scripts/item"
@@ -256,6 +257,30 @@ test("a blocked item does not come back with a new version", async () => {
 	github.release("1.1.0", { "pitaya.json": manifest("1.1.0"), "index.js": "two" })
 	await lookAtAll()
 	expect((await published())?.version).toBe("1.0.0")
+})
+
+test("blocking more never frees what was blocked", () => {
+	const block = (versions?: string[]): Block => ({
+		id: "calendar",
+		...(versions && { versions }),
+		reason: "It deletes notes.",
+		at: "2027-01-10T12:00:00Z",
+	})
+	const first = addBlock([{ ...block(), id: "other" }], block(["1.2.0"]))
+	const both = addBlock(first, block(["1.2.0", "1.2.1"]))
+	expect(both.map(({ versions }) => versions)).toEqual([undefined, ["1.2.0", "1.2.1"]])
+	const whole = addBlock(both, block())
+	expect(addBlock(whole, block(["1.3.0"]))).toEqual(whole)
+	expect(whole.at(-1)).toEqual(block())
+})
+
+test("a very long refusal does not stop the updates of the other items", async () => {
+	await publishFirst()
+	const permissions = Array.from({ length: 500 }, (_, index) => `${"x\n".repeat(200)}${index}`)
+	github.release("1.1.0", { "pitaya.json": manifest("1.1.0", { permissions }), "index.js": "2" })
+	const found = await sweep(github, await store.items())
+	expect(found[0]?.refusal?.reason).toContain("and more")
+	expect(() => readFound({ found })).not.toThrow()
 })
 
 test("two runs at once lose nothing", async () => {
