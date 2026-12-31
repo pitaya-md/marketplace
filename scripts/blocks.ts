@@ -1,0 +1,41 @@
+import { idPattern, versionPattern } from "./item"
+import { InvalidData, Reader } from "./reader"
+
+export interface Block {
+	id: string
+	versions?: string[]
+	reason: string
+	at: string
+}
+
+export interface Blocks {
+	format: 1
+	blocks: Block[]
+}
+
+const reasonPattern = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,300}$/u
+
+function readVersion(value: unknown, path: string): string {
+	if (typeof value === "string" && versionPattern.test(value)) return value
+	throw new InvalidData(`${path} must be MAJOR.MINOR.PATCH`)
+}
+
+function readBlock(value: unknown, path: string): Block {
+	const block = Reader.of(value, path, ["id", "versions", "reason", "at"])
+	const versions = block.has("versions") ? block.list("versions", readVersion) : undefined
+	if (versions?.length === 0) {
+		throw new InvalidData(`${path}.versions must name a version, or be left out to block them all`)
+	}
+	return {
+		id: block.text("id", idPattern, "the id of an item"),
+		...(versions && { versions }),
+		reason: block.text("reason", reasonPattern, "one line of up to 300 characters"),
+		at: block.time("at"),
+	}
+}
+
+export function readBlocks(value: unknown): Blocks {
+	const file = Reader.of(value, "blocks", ["format", "blocks"])
+	if (file.count("format") !== 1) throw new InvalidData("blocks.format must be 1")
+	return { format: 1, blocks: file.list("blocks", readBlock) }
+}
