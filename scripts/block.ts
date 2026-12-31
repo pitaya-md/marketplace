@@ -1,4 +1,4 @@
-import { addBlock, type Block } from "./blocks"
+import { addBlock, type Block, removeBlock } from "./blocks"
 import { Store } from "./store"
 
 const { CATALOG, ACTION, ID, VERSIONS, REASON } = process.env
@@ -19,7 +19,7 @@ await store.save(`${ACTION === "block" ? "Block" : "Unblock"} ${ID}`, async () =
 	}
 	await store.writeBlocks({
 		format,
-		blocks: ACTION === "block" ? addBlock(blocks, block) : blocks.filter(({ id }) => id !== ID),
+		blocks: ACTION === "block" ? addBlock(blocks, block) : removeBlock(blocks, ID, versions),
 	})
 })
 console.log(`${ACTION}ed ${ID}`)

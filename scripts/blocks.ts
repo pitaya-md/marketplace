@@ -49,3 +49,22 @@ export function addBlock(blocks: readonly Block[], added: Block): Block[] {
 	const versions = [...new Set([...earlier.versions, ...added.versions])]
 	return [...others, { ...added, versions }]
 }
+
+/** Without versions, all of the item is free again. */
+export function removeBlock(
+	blocks: readonly Block[],
+	id: string,
+	versions: readonly string[],
+): Block[] {
+	const earlier = blocks.find((block) => block.id === id)
+	if (!earlier) throw new Error(`${id} is not blocked`)
+	const others = blocks.filter((block) => block.id !== id)
+	if (versions.length === 0) return others
+	if (!earlier.versions) {
+		throw new Error(`${id} is blocked whole. Unblock it without versions, then block some of them`)
+	}
+	const unknown = versions.filter((version) => !earlier.versions?.includes(version))
+	if (unknown.length > 0) throw new Error(`${id} ${unknown.join(", ")} is not blocked`)
+	const left = earlier.versions.filter((version) => !versions.includes(version))
+	return left.length > 0 ? [...others, { ...earlier, versions: left }] : others
+}

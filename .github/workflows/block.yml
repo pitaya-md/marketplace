@@ -12,7 +12,7 @@ on:
         description: The id of the item
         required: true
       versions:
-        description: Versions, such as 1.2.0, 1.2.1. Leave it empty to block them all
+        description: Versions, such as 1.2.0, 1.2.1. Leave it empty for all of them
       reason:
         description: What people read in the app
 

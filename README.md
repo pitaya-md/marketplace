@@ -22,7 +22,7 @@ The robot is four workflows:
 | --- | --- | --- |
 | `Publish` | A request is opened or changed, or gets the label `approved` | Checks the last release, then publishes it, asks a maintainer, or says what to fix |
 | `Sweep` | Every hour | Publishes new versions, counts downloads, and marks what is gone |
-| `Block` | A maintainer starts it | Blocks an item or some versions of it, or takes a block back |
+| `Block` | A maintainer starts it | Blocks an item or some versions of it, or takes back a block or some versions of it |
 | `CI` | A pull request | Tests the robot |
 
 Themes, templates, and updates go in by themselves. A new plugin, and an update that asks for more
