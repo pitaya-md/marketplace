@@ -3,7 +3,8 @@
 The list of plugins, themes, and templates that [Pitaya](https://github.com/pitaya-md/pitaya) shows in
 its Marketplace, and the robot that keeps it.
 
-It is being built. Nothing can be published yet.
+To publish, run `pitaya publish` in your project, with the [Pitaya CLI](https://docs.pitaya.software/developers/cli).
+It makes the release and opens the request here.
 
 ## How it works
 
