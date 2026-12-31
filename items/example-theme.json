@@ -6,6 +6,7 @@
 	"description": "An example theme that shows how to publish in the Pitaya Marketplace.",
 	"repository": "furqas/pitaya-theme-example",
 	"repositoryId": 1519947456,
+	"ownerId": 249504542,
 	"request": 3,
 	"version": "0.1.0",
 	"tag": "v0.1.0",
@@ -29,6 +30,6 @@
 		}
 	],
 	"publishedAt": "2026-12-31T21:43:55Z",
-	"downloads": 0,
+	"downloads": 4,
 	"available": true
 }
