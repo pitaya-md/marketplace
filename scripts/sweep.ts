@@ -33,6 +33,7 @@ export async function look(github: GitHub, item: Item): Promise<Found> {
 	const found: Found = {
 		id,
 		repository: repository.fullName,
+		ownerId: repository.ownerId,
 		downloads: Math.max(item.downloads, countDownloads(releases)),
 		available: hasTheFiles(
 			releases.find((release) => release.tag === item.tag),

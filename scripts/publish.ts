@@ -102,6 +102,7 @@ export async function applyRequest(
 export interface Found {
 	id: string
 	repository: string
+	ownerId?: number
 	downloads: number
 	available: boolean
 	next?: Item
@@ -110,12 +111,13 @@ export interface Found {
 
 export function readFound(value: unknown): Found[] {
 	return Reader.of(value, "result", ["found"]).list("found", (each, path) => {
-		const names = ["id", "repository", "downloads", "available", "next", "refusal"]
+		const names = ["id", "repository", "ownerId", "downloads", "available", "next", "refusal"]
 		const found = Reader.of(each, path, names)
 		const { next, refusal } = each as { next?: unknown; refusal?: unknown }
 		const read: Found = {
 			id: found.text("id", /^[a-z0-9-]+$/, "an id"),
 			repository: found.text("repository", /^[\w.-]+\/[\w.-]+$/, "owner/name"),
+			...(found.has("ownerId") && { ownerId: found.count("ownerId") }),
 			downloads: found.count("downloads"),
 			available: found.flag("available"),
 		}
@@ -141,8 +143,8 @@ export async function applyFound(
 		for (const found of all) {
 			const item = await store.item(found.id)
 			if (!item) continue
-			const { repository, downloads, available, next } = found
-			await store.writeItem({ ...item, repository, downloads, available })
+			const { repository, ownerId = item.ownerId, downloads, available, next } = found
+			await store.writeItem({ ...item, repository, ownerId, downloads, available })
 			if (!next || next.id !== item.id) continue
 			const decision = await publish(store, { ...next, downloads }, false)
 			if (decision.outcome === "review") waiting.push({ item: next, reasons: decision.reasons })

@@ -14,7 +14,7 @@ import { sweep } from "../scripts/sweep"
 
 class FakeGitHub implements GitHub, Writer {
 	repositories = new Map<string, Repository>([
-		["lia/pitaya-calendar", { id: 7, fullName: "lia/pitaya-calendar", owner: "lia" }],
+		["lia/pitaya-calendar", { id: 7, fullName: "lia/pitaya-calendar", owner: "lia", ownerId: 70 }],
 	])
 	all: Release[] = []
 	texts = new Map<string, string>()
@@ -200,7 +200,12 @@ test("a request shows where the check stopped, and a new comment tells that it w
 
 test("an id is never given to another repository", async () => {
 	await publishFirst()
-	github.repositories.set("eve/calendar", { id: 8, fullName: "eve/calendar", owner: "eve" })
+	github.repositories.set("eve/calendar", {
+		id: 8,
+		fullName: "eve/calendar",
+		owner: "eve",
+		ownerId: 80,
+	})
 	github.release("2.0.0", { "pitaya.json": manifest("2.0.0"), "index.js": "evil" })
 	const issue = github.ask("eve", "eve/calendar")
 	await run(issue)
@@ -262,10 +267,25 @@ test("an item is unavailable while its files are gone, changed, or of another re
 	github.repositories.set("lia/pitaya-calendar", {
 		id: 9,
 		fullName: "lia/pitaya-calendar",
-		owner: "lia",
+		owner: "eve",
+		ownerId: 80,
 	})
 	await lookAtAll()
-	expect((await published())?.available).toBe(false)
+	expect(await published()).toMatchObject({ available: false, ownerId: 70 })
+})
+
+test("the hourly look writes the account of the owner, also after a transfer", async () => {
+	await publishFirst()
+	const { ownerId, ...older } = (await published()) as Item
+	expect(ownerId).toBe(70)
+	await store.save("Older", () => store.writeItem(older))
+	await lookAtAll()
+	expect((await published())?.ownerId).toBe(70)
+
+	const moved = { id: 7, fullName: "ana/pitaya-calendar", owner: "ana", ownerId: 90 }
+	github.repositories.set("lia/pitaya-calendar", moved)
+	await lookAtAll()
+	expect(await published()).toMatchObject({ repository: "ana/pitaya-calendar", ownerId: 90 })
 })
 
 test("a blocked item does not come back with a new version", async () => {
