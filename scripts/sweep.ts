@@ -1,4 +1,5 @@
-import { Refusal, readCandidate } from "./candidate"
+import { readCandidate } from "./candidate"
+import { Refusal } from "./checks"
 import type { GitHub, Release } from "./github"
 import { type Item, isNewer } from "./item"
 import type { Found } from "./publish"
@@ -42,7 +43,8 @@ export async function look(github: GitHub, item: Item): Promise<Found> {
 	if (!last || !isNewer(last.tag.replace(/^v/, ""), item.version)) return found
 	try {
 		const { item: next } = await readCandidate(github, repository, last, item.request, item)
-		if (next.id !== id) throw new Refusal("`id` in `pitaya.json` changed, and it never can.")
+		if (next.id !== id)
+			throw new Refusal("details", "`id` in `pitaya.json` changed, and it never can.")
 		return { ...found, next }
 	} catch (error) {
 		if (!(error instanceof Refusal)) throw error

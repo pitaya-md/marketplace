@@ -4,12 +4,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { $ } from "bun"
 import { addBlock, type Block, removeBlock } from "../scripts/blocks"
-import { Refusal } from "../scripts/candidate"
 import type { Comment, GitHub, Issue, Release, Repository, Writer } from "../scripts/github"
 import type { Item } from "../scripts/item"
 import { robot } from "../scripts/messages"
-import { applyFound, applyRequest, type Checked, readChecked, readFound } from "../scripts/publish"
-import { readRequest } from "../scripts/request"
+import { applyFound, applyRequest, readChecked, readFound } from "../scripts/publish"
+import { checkRequest } from "../scripts/request"
 import { Store } from "../scripts/store"
 import { sweep } from "../scripts/sweep"
 
@@ -23,6 +22,7 @@ class FakeGitHub implements GitHub, Writer {
 	said = new Map<number, Comment[]>()
 	closed: number[] = []
 	opened: string[] = []
+	lastId = 0
 
 	release(version: string, files: Record<string, unknown>) {
 		const assets = Object.entries(files).map(([name, content]) => {
@@ -56,7 +56,14 @@ class FakeGitHub implements GitHub, Writer {
 	ownIssues = async () => this.opened
 	canWrite = async (person: string) => person === "lucas"
 	comment = async (issue: number, body: string) => {
-		this.said.set(issue, [...(this.said.get(issue) ?? []), { author: robot, body }])
+		this.said.set(issue, [
+			...(this.said.get(issue) ?? []),
+			{ id: ++this.lastId, author: robot, body },
+		])
+	}
+	editComment = async (id: number, body: string) => {
+		const comment = [...this.said.values()].flat().find((comment) => comment.id === id)
+		if (comment) comment.body = body
 	}
 	close = async (issue: number) => {
 		this.closed.push(issue)
@@ -106,17 +113,10 @@ beforeEach(async () => {
 	store = await clone()
 })
 
-async function check(issue: number): Promise<Checked> {
-	try {
-		return { item: await readRequest(github, issue, (id) => store.item(id)) }
-	} catch (error) {
-		if (error instanceof Refusal) return { refusal: error.message }
-		throw error
-	}
-}
-
 async function run(issue: number, label: string | null = null, sender = "lia") {
-	const checked = readChecked(JSON.parse(JSON.stringify(await check(issue))))
+	const checked = readChecked(
+		JSON.parse(JSON.stringify(await checkRequest(github, issue, (id) => store.item(id)))),
+	)
 	await applyRequest(github, store, { issue, label, sender }, checked)
 }
 
@@ -142,13 +142,14 @@ test("a new plugin goes in only after a maintainer approves the files that were 
 	github.release("1.0.0", { "pitaya.json": manifest("1.0.0"), "index.js": "one" })
 	const issue = github.ask("lia")
 	await run(issue)
-	expect(github.last(issue)).toContain("waits for a person")
+	expect(github.last(issue)).toContain("waits for a maintainer")
 	await run(issue, "approved", "lia")
 	expect(await published()).toBeUndefined()
 
 	github.release("1.0.0", { "pitaya.json": manifest("1.0.0"), "index.js": "other" })
 	await run(issue, "approved", "lucas")
 	expect(await published()).toBeUndefined()
+	expect(github.said.get(issue)?.length).toBe(2)
 
 	await run(issue, "approved", "lucas")
 	const item = await published()
@@ -173,7 +174,28 @@ test("only the owner or the publisher of the manifest may ask", async () => {
 
 	github.release("1.0.0", files({ publisher: "Eve" }))
 	await run(issue)
+	expect(github.last(issue)).toContain("It is a new theme.")
+	await run(issue, "approved", "lucas")
 	expect((await published())?.kind).toBe("theme")
+})
+
+test("a request shows where the check stopped, and a new comment tells that it waits", async () => {
+	const issue = github.ask("lia")
+	await run(issue)
+	expect(github.last(issue)).toContain("✅ The request names a public repository")
+	expect(github.last(issue)).toContain("❌ The repository has a release")
+	expect(github.last(issue)).toContain("⬜ Every file is in the release")
+	await run(issue)
+	expect(github.said.get(issue)?.length).toBe(1)
+	github.release("1.0.0", { "pitaya.json": manifest("1.0.0"), "index.js": "one" })
+	await run(issue)
+	expect(github.last(issue)).toContain("⏳ A maintainer approves it")
+	expect(github.last(issue)).not.toContain("❌")
+	await run(issue)
+	expect(github.said.get(issue)?.length).toBe(2)
+	await run(issue, "approved", "lucas")
+	expect(github.last(issue)).toContain("✅ A maintainer approved it")
+	expect(github.said.get(issue)?.length).toBe(2)
 })
 
 test("an id is never given to another repository", async () => {
@@ -192,7 +214,7 @@ test("text of an author cannot pass for a mark or a mention of the robot", async
 	const issue = github.ask("lia")
 	await run(issue)
 	expect(github.last(issue)).toContain("`@everyone`")
-	expect(github.last(issue)).not.toContain("<!--")
+	expect(github.last(issue)).not.toContain("<!-- review")
 })
 
 test("the hourly look publishes an update and asks when it wants more", async () => {

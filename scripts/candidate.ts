@@ -1,10 +1,8 @@
+import { Refusal } from "./checks"
 import type { GitHub, Release, Repository } from "./github"
 import { type Item, type Kind, type ReleaseFile, readItem } from "./item"
 import { permissions } from "./permissions"
 import { InvalidData } from "./reader"
-
-/** What the person who made a release has to fix. The robot answers with these words. */
-export class Refusal extends Error {}
 
 export interface Candidate {
 	item: Item
@@ -30,7 +28,7 @@ function parseManifest(bytes: Uint8Array): Manifest {
 		if (typeof value === "object" && value !== null && !Array.isArray(value))
 			return value as Manifest
 	} catch {}
-	throw new Refusal(`\`${manifestName}\` is not valid JSON.`)
+	throw new Refusal("manifest", `\`${manifestName}\` is not valid JSON.`)
 }
 
 function kindOf(manifest: Manifest): Kind {
@@ -42,7 +40,7 @@ function kindOf(manifest: Manifest): Kind {
 /** A release has no folders, so a file is there under its name alone. */
 function assetName(path: unknown, field: string): string {
 	const name = typeof path === "string" ? path.split("/").at(-1) : undefined
-	if (!name) throw new Refusal(`\`${field}\` in \`${manifestName}\` must name a file.`)
+	if (!name) throw new Refusal("manifest", `\`${field}\` in \`${manifestName}\` must name a file.`)
 	return name
 }
 
@@ -69,10 +67,12 @@ function neededFiles(kind: Kind, manifest: Manifest, release: Release): string[]
 
 function readPermissions(kind: Kind, manifest: Manifest): string[] {
 	if (kind !== "plugin" || manifest.permissions === undefined) return []
-	if (!Array.isArray(manifest.permissions)) throw new Refusal("`permissions` must be a list.")
+	if (!Array.isArray(manifest.permissions))
+		throw new Refusal("permissions", "`permissions` must be a list.")
 	const unknown = manifest.permissions.filter((name) => !permissions.includes(name))
 	if (unknown.length > 0) {
 		throw new Refusal(
+			"permissions",
 			`\`permissions\` has names that Pitaya does not know: ${quoteAll(unknown.slice(0, mostNames))}${unknown.length > mostNames ? " and more" : ""}.`,
 		)
 	}
@@ -103,12 +103,13 @@ async function readFiles(
 	let total = 0
 	for (const name of new Set([manifestName, ...names])) {
 		const asset = release.assets.find((asset) => asset.name === name)
-		if (!asset) throw new Refusal(`The release ${quote(release.tag)} has no ${quote(name)}.`)
-		if (asset.size > mostOfFile) throw new Refusal(`${quote(name)} is larger than 5 MB.`)
+		if (!asset)
+			throw new Refusal("files", `The release ${quote(release.tag)} has no ${quote(name)}.`)
+		if (asset.size > mostOfFile) throw new Refusal("files", `${quote(name)} is larger than 5 MB.`)
 		total += asset.size
-		if (total > mostOfAll) throw new Refusal("The files are larger than 25 MB together.")
+		if (total > mostOfAll) throw new Refusal("files", "The files are larger than 25 MB together.")
 		if (files.length === mostFiles)
-			throw new Refusal(`The release has more than ${mostFiles} files.`)
+			throw new Refusal("files", `The release has more than ${mostFiles} files.`)
 		const bytes =
 			name === manifestName
 				? manifest
@@ -128,8 +129,10 @@ export async function readCandidate(
 	published?: Item,
 ): Promise<Candidate> {
 	const asset = release.assets.find((asset) => asset.name === manifestName)
-	if (!asset) throw new Refusal(`The release ${quote(release.tag)} has no \`${manifestName}\`.`)
-	if (asset.size > mostOfManifest) throw new Refusal(`\`${manifestName}\` is larger than 1 MB.`)
+	if (!asset)
+		throw new Refusal("manifest", `The release ${quote(release.tag)} has no \`${manifestName}\`.`)
+	if (asset.size > mostOfManifest)
+		throw new Refusal("manifest", `\`${manifestName}\` is larger than 1 MB.`)
 	const bytes = await github.download(
 		repository.fullName,
 		release.tag,
@@ -163,7 +166,10 @@ export async function readCandidate(
 	} catch (error) {
 		if (!(error instanceof InvalidData)) throw error
 		const text = error.message.replace(/^item\.(\S+)/, "`$1`")
-		throw new Refusal(`${text}. It comes from \`${manifestName}\` or from the tag of the release.`)
+		throw new Refusal(
+			"details",
+			`${text}. It comes from \`${manifestName}\` or from the tag of the release.`,
+		)
 	}
 }
 

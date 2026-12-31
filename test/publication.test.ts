@@ -4,9 +4,9 @@ import { sample } from "./sample"
 
 const next = (changes = {}) => sample({ version: "1.10.0", tag: "v1.10.0", ...changes })
 
-test("only a new plugin waits for a person the first time", () => {
+test("everything new waits for a person the first time", () => {
 	expect(decide(undefined, sample()).outcome).toBe("review")
-	expect(decide(undefined, sample({ kind: "theme", permissions: [] })).outcome).toBe("publish")
+	expect(decide(undefined, sample({ kind: "theme", permissions: [] })).outcome).toBe("review")
 })
 
 test("an update goes in unless it asks for more", () => {

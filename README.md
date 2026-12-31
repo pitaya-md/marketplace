@@ -25,9 +25,13 @@ The robot is four workflows:
 | `Block` | A maintainer starts it | Blocks an item or some versions of it, or takes back a block or some versions of it |
 | `CI` | A pull request | Tests the robot |
 
-Themes, templates, and updates go in by themselves. A new plugin, and an update that asks for more
-permissions, wait for the label `approved` from somebody who can write in this repository. It counts only
-for the files that the robot listed in its last review.
+A new plugin, theme, or template waits for the label `approved` from somebody who can write in this
+repository, and so does an update that asks for more permissions. The label counts only for the files that
+the robot listed in its last review. Other updates go in by themselves.
+
+The robot answers each request with a comment that shows every check, where it stopped, and what happens
+next. A new try with the same result changes that comment. A request that starts to wait for a maintainer
+gets a new one, because GitHub tells nobody about an edit.
 
 An id belongs to the repository that first published it, by the number that GitHub gives to the
 repository, and is never given to another one.
