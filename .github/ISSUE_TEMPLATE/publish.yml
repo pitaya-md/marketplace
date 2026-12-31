@@ -1,0 +1,12 @@
+name: Publish a plugin, a theme, or a template
+description: The robot checks your last release and answers here.
+title: "Publish "
+body:
+  - type: input
+    id: repository
+    attributes:
+      label: Repository
+      description: Its last release needs `pitaya.json` and the files that it names. Later versions go in by themselves.
+      placeholder: owner/name
+    validations:
+      required: true

@@ -1,0 +1,275 @@
+import { beforeEach, expect, test } from "bun:test"
+import { mkdtemp } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { $ } from "bun"
+import { Refusal } from "../scripts/candidate"
+import type { Comment, GitHub, Issue, Release, Repository, Writer } from "../scripts/github"
+import type { Item } from "../scripts/item"
+import { robot } from "../scripts/messages"
+import { applyFound, applyRequest, type Checked, readChecked, readFound } from "../scripts/publish"
+import { readRequest } from "../scripts/request"
+import { Store } from "../scripts/store"
+import { sweep } from "../scripts/sweep"
+
+class FakeGitHub implements GitHub, Writer {
+	repositories = new Map<string, Repository>([
+		["lia/pitaya-calendar", { id: 7, fullName: "lia/pitaya-calendar", owner: "lia" }],
+	])
+	all: Release[] = []
+	texts = new Map<string, string>()
+	issues = new Map<number, Issue>()
+	said = new Map<number, Comment[]>()
+	closed: number[] = []
+	opened: string[] = []
+
+	release(version: string, files: Record<string, unknown>) {
+		const assets = Object.entries(files).map(([name, content]) => {
+			const text = typeof content === "string" ? content : JSON.stringify(content)
+			this.texts.set(`v${version}/${name}`, text)
+			const digest = `sha256:${new Bun.CryptoHasher("sha256").update(text).digest("hex")}`
+			return { name, size: Buffer.byteLength(text), downloads: 3, digest }
+		})
+		const others = this.all.filter((release) => release.tag !== `v${version}`)
+		this.all = [{ tag: `v${version}`, publishedAt: "2027-01-10T12:00:00Z", assets }, ...others]
+	}
+
+	ask(author: string, repository = "lia/pitaya-calendar"): number {
+		const number = this.issues.size + 1
+		this.issues.set(number, {
+			author,
+			title: "Publish",
+			body: `### Repository\n\n${repository}\n`,
+		})
+		return number
+	}
+
+	last = (issue: number) => this.said.get(issue)?.at(-1)?.body ?? ""
+
+	repository = async (name: string) => this.repositories.get(name) ?? null
+	releases = async () => this.all
+	download = async (_: string, tag: string, name: string) =>
+		Buffer.from(this.texts.get(`${tag}/${name}`) ?? "")
+	issue = async (number: number) => this.issues.get(number) as Issue
+	comments = async (issue: number) => this.said.get(issue) ?? []
+	ownIssues = async () => this.opened
+	canWrite = async (person: string) => person === "lucas"
+	comment = async (issue: number, body: string) => {
+		this.said.set(issue, [...(this.said.get(issue) ?? []), { author: robot, body }])
+	}
+	close = async (issue: number) => {
+		this.closed.push(issue)
+	}
+	open = async (title: string, body: string) => {
+		this.opened.push(title)
+		this.issues.set(this.issues.size + 1, { author: robot, title, body })
+		return this.issues.size
+	}
+}
+
+const manifest = (version: string, changes: object = {}) => ({
+	id: "calendar",
+	name: "Calendar",
+	version,
+	requires: "0.1.0",
+	author: "Lia",
+	description: "A calendar for your daily notes.",
+	icon: "calendar",
+	main: "dist/index.js",
+	permissions: ["vault:read"],
+	...changes,
+})
+
+let github: FakeGitHub
+let origin: string
+let store: Store
+
+async function clone(): Promise<Store> {
+	const folder = await mkdtemp(join(tmpdir(), "catalog-"))
+	await $`git clone --quiet --branch catalog ${origin} ${folder}`.quiet()
+	await $`git config user.name Test && git config user.email test@example.com`.cwd(folder).quiet()
+	return new Store(folder)
+}
+
+beforeEach(async () => {
+	github = new FakeGitHub()
+	origin = await mkdtemp(join(tmpdir(), "origin-"))
+	await $`git init --quiet --bare --initial-branch catalog ${origin}`.quiet()
+	const first = await mkdtemp(join(tmpdir(), "first-"))
+	await $`git clone --quiet ${origin} ${first}`.quiet()
+	await Bun.write(join(first, "blocks.json"), JSON.stringify({ format: 1, blocks: [] }))
+	await $`git config user.name Test && git config user.email test@example.com`.cwd(first).quiet()
+	await $`git add . && git commit --quiet -m Start && git push --quiet origin HEAD:catalog`
+		.cwd(first)
+		.quiet()
+	store = await clone()
+})
+
+async function check(issue: number): Promise<Checked> {
+	try {
+		return { item: await readRequest(github, issue, (id) => store.item(id)) }
+	} catch (error) {
+		if (error instanceof Refusal) return { refusal: error.message }
+		throw error
+	}
+}
+
+async function run(issue: number, label: string | null = null, sender = "lia") {
+	const checked = readChecked(JSON.parse(JSON.stringify(await check(issue))))
+	await applyRequest(github, store, { issue, label, sender }, checked)
+}
+
+async function published(id = "calendar"): Promise<Item | undefined> {
+	return (await clone()).item(id)
+}
+
+async function publishFirst(): Promise<number> {
+	github.release("1.0.0", { "pitaya.json": manifest("1.0.0"), "index.js": "one" })
+	const issue = github.ask("lia")
+	await run(issue)
+	await run(issue, "approved", "lucas")
+	expect((await published())?.version).toBe("1.0.0")
+	return issue
+}
+
+async function lookAtAll() {
+	const found = await sweep(github, await store.items())
+	await applyFound(github, store, readFound(JSON.parse(JSON.stringify({ found }))))
+}
+
+test("a new plugin goes in only after a maintainer approves the files that were reviewed", async () => {
+	github.release("1.0.0", { "pitaya.json": manifest("1.0.0"), "index.js": "one" })
+	const issue = github.ask("lia")
+	await run(issue)
+	expect(github.last(issue)).toContain("waits for a person")
+	await run(issue, "approved", "lia")
+	expect(await published()).toBeUndefined()
+
+	github.release("1.0.0", { "pitaya.json": manifest("1.0.0"), "index.js": "other" })
+	await run(issue, "approved", "lucas")
+	expect(await published()).toBeUndefined()
+
+	await run(issue, "approved", "lucas")
+	const item = await published()
+	expect(item?.files.map((file) => file.name)).toEqual(["pitaya.json", "index.js"])
+	expect(github.closed).toEqual([issue])
+	const catalog = JSON.parse(await $`git show catalog:catalog.json`.cwd(origin).text())
+	expect(catalog.items[0].id).toBe("calendar")
+})
+
+test("only the owner or the publisher of the manifest may ask", async () => {
+	const theme = { colorschemes: { light: "light.css", dark: "dark.css" }, displayName: "Calendar" }
+	const files = (changes: object) => ({
+		"pitaya.json": manifest("1.0.0", { ...theme, ...changes }),
+		"light.css": "a",
+		"dark.css": "b",
+	})
+	github.release("1.0.0", files({}))
+	const issue = github.ask("eve")
+	await run(issue)
+	expect(github.last(issue)).toContain("Only the owner")
+	expect(await published()).toBeUndefined()
+
+	github.release("1.0.0", files({ publisher: "Eve" }))
+	await run(issue)
+	expect((await published())?.kind).toBe("theme")
+})
+
+test("an id is never given to another repository", async () => {
+	await publishFirst()
+	github.repositories.set("eve/calendar", { id: 8, fullName: "eve/calendar", owner: "eve" })
+	github.release("2.0.0", { "pitaya.json": manifest("2.0.0"), "index.js": "evil" })
+	const issue = github.ask("eve", "eve/calendar")
+	await run(issue)
+	expect(github.last(issue)).toContain("belongs to another repository")
+	expect((await published())?.version).toBe("1.0.0")
+})
+
+test("text of an author cannot pass for a mark or a mention of the robot", async () => {
+	const permissions = [`<!-- review:${"a".repeat(64)} -->`, "`@everyone"]
+	github.release("1.0.0", { "pitaya.json": manifest("1.0.0", { permissions }), "index.js": "one" })
+	const issue = github.ask("lia")
+	await run(issue)
+	expect(github.last(issue)).toContain("`@everyone`")
+	expect(github.last(issue)).not.toContain("<!--")
+})
+
+test("the hourly look publishes an update and asks when it wants more", async () => {
+	const issue = await publishFirst()
+	github.release("1.1.0", { "pitaya.json": manifest("1.1.0"), "index.js": "two" })
+	await lookAtAll()
+	expect(await published()).toMatchObject({ version: "1.1.0", downloads: 6, request: issue })
+
+	const permissions = ["vault:read", "vault:delete"]
+	github.release("1.2.0", { "pitaya.json": manifest("1.2.0", { permissions }), "index.js": "3" })
+	await lookAtAll()
+	await lookAtAll()
+	expect((await published())?.version).toBe("1.1.0")
+	expect(github.opened).toEqual(["Publish calendar 1.2.0"])
+	await run(github.issues.size, "approved", "lucas")
+	expect((await published())?.permissions).toEqual(permissions)
+})
+
+test("an update that is not right is told to the author once", async () => {
+	const issue = await publishFirst()
+	const before = github.said.get(issue)?.length ?? 0
+	github.release("1.1.0", { "pitaya.json": manifest("1.1.0") })
+	await lookAtAll()
+	await lookAtAll()
+	expect(github.said.get(issue)?.length).toBe(before + 1)
+	expect(github.last(issue)).toContain("has no `index.js`")
+})
+
+test("an item is unavailable while its files are gone, changed, or of another repository", async () => {
+	await publishFirst()
+	const original = github.all
+	github.all = []
+	await lookAtAll()
+	expect((await published())?.available).toBe(false)
+
+	github.all = original
+	await lookAtAll()
+	expect((await published())?.available).toBe(true)
+
+	github.release("1.0.0", { "pitaya.json": manifest("1.0.0"), "index.js": "changed" })
+	await lookAtAll()
+	expect((await published())?.available).toBe(false)
+
+	github.all = original
+	github.repositories.set("lia/pitaya-calendar", {
+		id: 9,
+		fullName: "lia/pitaya-calendar",
+		owner: "lia",
+	})
+	await lookAtAll()
+	expect((await published())?.available).toBe(false)
+})
+
+test("a blocked item does not come back with a new version", async () => {
+	await publishFirst()
+	await store.save("Block calendar", () =>
+		store.writeBlocks({
+			format: 1,
+			blocks: [{ id: "calendar", reason: "It deletes notes.", at: "2027-01-10T12:00:00Z" }],
+		}),
+	)
+	github.release("1.1.0", { "pitaya.json": manifest("1.1.0"), "index.js": "two" })
+	await lookAtAll()
+	expect((await published())?.version).toBe("1.0.0")
+})
+
+test("two runs at once lose nothing", async () => {
+	await publishFirst()
+	const item = (await published()) as Item
+	const other = await clone()
+	let isFirst = true
+	await store.save("Slow", async () => {
+		if (isFirst) {
+			isFirst = false
+			await other.save("Fast", () => other.writeItem({ ...item, id: "fast" }))
+		}
+		await store.writeItem({ ...item, id: "slow" })
+	})
+	const ids = (await (await clone()).items()).map((each) => each.id)
+	expect(ids.toSorted()).toEqual(["calendar", "fast", "slow"])
+})

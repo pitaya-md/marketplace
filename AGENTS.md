@@ -12,6 +12,8 @@ the list and the commands are in `README.md`.
   write and no secret. Another job writes, and only takes a result that `scripts/item.ts` accepts.
 - Installed apps read `catalog.json` and `blocks.json`. Add fields freely, but a change that an older app
   cannot read needs a new `format` and a new file name.
+- The names of `scripts/permissions.ts` are those of `PLUGIN_PERMISSIONS` in `@pitaya.md/api`. Change them
+  together.
 - Pin every action to a commit, with its version in a comment.
 - Write tests only for critical behavior: who owns an id, what gets published, and what is blocked.
 - No comments in code, unless a constraint is not obvious.
