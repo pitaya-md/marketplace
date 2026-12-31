@@ -16,6 +16,19 @@ not match.
 | `main` | The code of the robot |
 | `catalog` | `items/<id>.json`, one file for each item; `catalog.json`, made from them; `blocks.json` |
 
+The robot is four workflows:
+
+| Workflow | When | What it does |
+| --- | --- | --- |
+| `Publish` | A request is opened or changed, or gets the label `approved` | Checks the last release, then publishes it, asks a maintainer, or says what to fix |
+| `Sweep` | Every hour | Publishes new versions, counts downloads, and marks what is gone |
+| `Block` | A maintainer starts it | Blocks an item or some versions of it, or takes a block back |
+| `CI` | A pull request | Tests the robot |
+
+Themes, templates, and updates go in by themselves. A new plugin, and an update that asks for more
+permissions, wait for the label `approved` from somebody who can write in this repository. It counts only
+for the files that the robot listed in its last review.
+
 An id belongs to the repository that first published it, by the number that GitHub gives to the
 repository, and is never given to another one.
 

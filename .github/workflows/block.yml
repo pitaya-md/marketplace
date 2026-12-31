@@ -1,0 +1,55 @@
+name: Block
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [block, unblock]
+        default: block
+      id:
+        description: The id of the item
+        required: true
+      versions:
+        description: Versions, such as 1.2.0, 1.2.1. Leave it empty to block them all
+      reason:
+        description: What people read in the app
+
+permissions: {}
+
+env:
+  CATALOG: ${{ github.workspace }}/catalog
+
+jobs:
+  block:
+    name: Block
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Take the list, with permission to push it
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: catalog
+          path: catalog
+      - name: Name the robot
+        working-directory: catalog
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Change the blocks
+        env:
+          ACTION: ${{ inputs.action }}
+          ID: ${{ inputs.id }}
+          VERSIONS: ${{ inputs.versions }}
+          REASON: ${{ inputs.reason }}
+        run: bun scripts/block.ts
