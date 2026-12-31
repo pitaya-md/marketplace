@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { $ } from "bun"
-import { addBlock, type Block } from "../scripts/blocks"
+import { addBlock, type Block, removeBlock } from "../scripts/blocks"
 import { Refusal } from "../scripts/candidate"
 import type { Comment, GitHub, Issue, Release, Repository, Writer } from "../scripts/github"
 import type { Item } from "../scripts/item"
@@ -272,6 +272,16 @@ test("blocking more never frees what was blocked", () => {
 	const whole = addBlock(both, block())
 	expect(addBlock(whole, block(["1.3.0"]))).toEqual(whole)
 	expect(whole.at(-1)).toEqual(block())
+})
+
+test("unblocking frees only the versions that it names", () => {
+	const block: Block = { id: "calendar", reason: "It deletes notes.", at: "2027-01-10T12:00:00Z" }
+	const some = [{ ...block, versions: ["1.2.0", "1.2.1"] }]
+	expect(removeBlock(some, "calendar", ["1.2.0"])).toEqual([{ ...block, versions: ["1.2.1"] }])
+	expect(removeBlock(some, "calendar", ["1.2.0", "1.2.1"])).toEqual([])
+	expect(removeBlock([block], "calendar", [])).toEqual([])
+	expect(() => removeBlock([block], "calendar", ["1.2.0"])).toThrow("blocked whole")
+	expect(() => removeBlock(some, "calendar", ["1.3.0"])).toThrow("not blocked")
 })
 
 test("a very long refusal does not stop the updates of the other items", async () => {
